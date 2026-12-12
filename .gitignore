@@ -1,0 +1,14 @@
+# Visual Studio and CMake generated files
+.vs/
+out/
+build/
+cmake-build-*/
+CMakeUserPresets.json
+*.user
+*.suo
+
+# Compiled artifacts
+*.exe
+*.obj
+*.ilk
+*.pdb
