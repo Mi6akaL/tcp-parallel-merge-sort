@@ -4,10 +4,14 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <cstddef>
 
 namespace protocol
 {
     constexpr std::uint32_t MAX_PAYLOAD_SIZE = 1024 * 1024;
+
+    constexpr std::size_t MAX_SORT_VALUES = 50000;
+
 
     enum class ParseStatus
     {

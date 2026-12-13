@@ -5,9 +5,10 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <sstream>
 
-#include "../common/Protocol.h"
-#include "../common/SocketUtils.h"
+#include "Protocol.h"
+#include "SocketUtils.h"
 
 constexpr unsigned short SERVER_PORT = 54000;
 
@@ -126,6 +127,32 @@ bool receive_frame(
 
 int main()
 {
+
+    std::cout << "How many integers do you want to sort? (0-50000): ";
+
+    long long count_input = 0;
+
+    if (!(std::cin >> count_input) ||
+        count_input < 0 ||
+        count_input > static_cast<long long>(protocol::MAX_SORT_VALUES))
+    {
+        std::cerr << "Invalid number of integers.\n";
+        return 1;
+    }
+
+    std::vector<int> values(static_cast<std::size_t>(count_input));
+
+    std::cout << "Enter the integers, separated by spaces:\n";
+
+    for (int& value : values)
+    {
+        if (!(std::cin >> value))
+        {
+            std::cerr << "Invalid integer input.\n";
+            return 1;
+        }
+    }
+
     WinsockSession winsock;
 
     if (!winsock.is_initialized())
@@ -171,7 +198,15 @@ int main()
 
     std::cout << "Connected to server!\n";
 
-    const std::string message = "Hello from TCP client!";
+    std::ostringstream request_stream;
+    request_stream << "SORT " << values.size();
+
+    for (const int value : values)
+    {
+        request_stream << ' ' << value;
+    }
+
+    const std::string message = request_stream.str();
 
     const std::vector<char> frame =
         protocol::make_frame(message);

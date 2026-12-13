@@ -1,14 +1,20 @@
 #include <winsock2.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
+#include <future>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../common/Protocol.h"
 #include "../common/SocketUtils.h"
+#include "MergeSort.h"
+
 
 constexpr unsigned short SERVER_PORT = 54000;
 
@@ -20,7 +26,123 @@ struct ClientConnection
     std::vector<char> incoming;
     std::vector<char> outgoing;
     std::size_t sent = 0;
+    std::future<std::string> pending_response;
+    bool processing = false;
 };
+
+bool queue_response(
+    ClientConnection& connection,
+    const std::string& response_text
+)
+{
+    std::vector<char> response = protocol::make_frame(response_text);
+
+    if (connection.sent > 0)
+    {
+        connection.outgoing.erase(
+            connection.outgoing.begin(),
+            connection.outgoing.begin() +
+                static_cast<std::ptrdiff_t>(connection.sent)
+        );
+        connection.sent = 0;
+    }
+
+    if (connection.outgoing.size() > MAX_QUEUED_OUTPUT ||
+        response.size() >
+            MAX_QUEUED_OUTPUT - connection.outgoing.size())
+    {
+        return false;
+    }
+
+    connection.outgoing.insert(
+        connection.outgoing.end(),
+        response.begin(),
+        response.end()
+    );
+
+    return true;
+}
+
+
+std::string process_sort_request(
+    const std::string& request,
+    ThreadPool& pool
+)
+{
+    std::istringstream input(request);
+
+    std::string command;
+    std::size_t count = 0;
+
+    if (!(input >> command >> count) ||
+        command != "SORT" ||
+        count > protocol::MAX_SORT_VALUES)
+    {
+        return "ERROR expected: SORT <count> <values...>";
+    }
+
+    std::vector<int> values(count);
+
+    for (int& value : values)
+    {
+        if (!(input >> value))
+        {
+            return "ERROR missing or invalid number";
+        }
+    }
+
+    std::string extra;
+    if (input >> extra)
+    {
+        return "ERROR too many values";
+    }
+
+    parallel_merge_sort(values, pool);
+
+    std::ostringstream response;
+    response << "OK";
+
+    for (const int value : values)
+    {
+        response << ' ' << value;
+    }
+
+    return response.str();
+}
+
+bool start_sort_request(
+    ClientConnection& connection,
+    ThreadPool& request_pool,
+    ThreadPool& sort_pool
+)
+{
+    std::string request;
+    const auto status = protocol::try_extract_frame(
+        connection.incoming,
+        request
+    );
+
+    if (status == protocol::ParseStatus::Incomplete)
+    {
+        return true;
+    }
+
+    if (status == protocol::ParseStatus::Invalid)
+    {
+        return false;
+    }
+
+    std::cout << "Received message: " << request << '\n';
+
+    connection.pending_response = request_pool.submit(
+        [request = std::move(request), &sort_pool]()
+        {
+            return process_sort_request(request, sort_pool);
+        }
+    );
+    connection.processing = true;
+    return true;
+}
 
 int main()
 {
@@ -31,6 +153,14 @@ int main()
         std::cerr << "Winsock initialization failed.\n";
         return 1;
     }
+
+    const unsigned int hardware_threads =
+        std::thread::hardware_concurrency();
+    const std::size_t sort_worker_count =
+        hardware_threads > 2 ? hardware_threads - 2 : 1;
+
+    ThreadPool sort_pool(sort_worker_count);
+    ThreadPool request_pool(2);
 
     SOCKET listener = socket(
         AF_INET,
@@ -91,6 +221,60 @@ int main()
 
     while (true)
     {
+        for (auto it = clients.begin(); it != clients.end();)
+        {
+            ClientConnection& connection = it->second;
+            bool should_close = false;
+
+            if (connection.processing &&
+                connection.pending_response.wait_for(
+                    std::chrono::milliseconds(0)
+                ) == std::future_status::ready)
+            {
+                std::string response_text;
+
+                try
+                {
+                    response_text = connection.pending_response.get();
+                }
+                catch (const std::exception& error)
+                {
+                    std::cerr << "Sort request failed: "
+                        << error.what() << '\n';
+                    response_text = "ERROR request processing failed";
+                }
+
+                connection.processing = false;
+
+                if (!queue_response(connection, response_text))
+                {
+                    std::cerr << "Client output queue is too large.\n";
+                    should_close = true;
+                }
+            }
+
+            if (!should_close && !connection.processing &&
+                !start_sort_request(
+                    connection,
+                    request_pool,
+                    sort_pool
+                ))
+            {
+                std::cerr << "Invalid message received.\n";
+                should_close = true;
+            }
+
+            if (should_close)
+            {
+                close_socket(it->first);
+                it = clients.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
         fd_set read_set;
         fd_set write_set;
 
@@ -101,7 +285,10 @@ int main()
 
         for (const auto& [client_socket, connection] : clients)
         {
-            FD_SET(client_socket, &read_set);
+            if (!connection.processing)
+            {
+                FD_SET(client_socket, &read_set);
+            }
 
             if (connection.sent < connection.outgoing.size())
             {
@@ -110,8 +297,8 @@ int main()
         }
 
         timeval timeout{};
-        timeout.tv_sec = 1;
-        timeout.tv_usec = 0;
+        timeout.tv_sec = 0;
+        timeout.tv_usec = 100000;
 
         const int ready = select(
             0,
@@ -212,65 +399,22 @@ int main()
                             buffer + received
                         );
 
-                        while (true)
+                        if (!start_sort_request(
+                            connection,
+                            request_pool,
+                            sort_pool
+                        ))
                         {
-                            std::string message;
-
-                            const auto status =
-                                protocol::try_extract_frame(
-                                    connection.incoming,
-                                    message
-                                );
-
-                            if (status == protocol::ParseStatus::Incomplete)
-                            {
-                                break;
-                            }
-
-                            if (status == protocol::ParseStatus::Invalid)
-                            {
-                                std::cerr << "Invalid message received.\n";
-                                should_close = true;
-                                break;
-                            }
-
-
-                            if (connection.sent > 0)
-                            {
-                                connection.outgoing.erase(
-                                    connection.outgoing.begin(),
-                                    connection.outgoing.begin() +
-                                    static_cast<std::ptrdiff_t>(
-                                        connection.sent
-                                        )
-                                );
-
-                                connection.sent = 0;
-                            }
-
-
-                            std::vector<char> response =
-                                protocol::make_frame(message);
-
-                            if (connection.outgoing.size() +
-                                response.size() > MAX_QUEUED_OUTPUT)
-                            {
-                                std::cerr << "Client output queue is too large.\n";
-                                should_close = true;
-                                break;
-                            }
-
-                            connection.outgoing.insert(
-                                connection.outgoing.end(),
-                                response.begin(),
-                                response.end()
-                            );
-
-                            std::cout << "Received message: "
-                                << message << '\n';
+                            std::cerr << "Invalid message received.\n";
+                            should_close = true;
                         }
 
                         if (should_close)
+                        {
+                            break;
+                        }
+
+                        if (connection.processing)
                         {
                             break;
                         }

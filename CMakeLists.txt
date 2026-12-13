@@ -14,13 +14,36 @@ add_executable(client
     client/client.cpp
     common/Protocol.cpp
     common/SocketUtils.cpp
- "algorithms/ThreadPool.h" "algorithms/MergeSort.h" "algorithms/MergeSort.cpp")
+ "benchmarks/MergeSortBenchmark.cpp")
 
 add_executable(server
     server/server.cpp
     common/Protocol.cpp
     common/SocketUtils.cpp
- "algorithms/ThreadPool.h" "algorithms/MergeSort.h" "algorithms/MergeSort.cpp")
+    algorithms/MergeSort.cpp
+ "benchmarks/MergeSortBenchmark.cpp")
+
+add_executable(merge_sort_tests
+    tests/MergeSortTests.cpp
+    algorithms/MergeSort.cpp
+ "benchmarks/MergeSortBenchmark.cpp")
+
+add_executable(merge_sort_benchmark
+    benchmarks/MergeSortBenchmark.cpp
+    algorithms/MergeSort.cpp
+)
+
+target_include_directories(merge_sort_benchmark PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/algorithms
+)
+
+target_include_directories(merge_sort_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/algorithms
+)
+
+target_include_directories(server PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/algorithms
+)
 
 foreach(target client server)
     target_include_directories(${target} PRIVATE
