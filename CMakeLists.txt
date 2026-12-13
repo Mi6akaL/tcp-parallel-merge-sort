@@ -14,13 +14,13 @@ add_executable(client
     client/client.cpp
     common/Protocol.cpp
     common/SocketUtils.cpp
- "algorithms/ThreadPool.h" "algorithms/MergeSort.h")
+ "algorithms/ThreadPool.h" "algorithms/MergeSort.h" "algorithms/MergeSort.cpp")
 
 add_executable(server
     server/server.cpp
     common/Protocol.cpp
     common/SocketUtils.cpp
- "algorithms/ThreadPool.h" "algorithms/MergeSort.h")
+ "algorithms/ThreadPool.h" "algorithms/MergeSort.h" "algorithms/MergeSort.cpp")
 
 foreach(target client server)
     target_include_directories(${target} PRIVATE
