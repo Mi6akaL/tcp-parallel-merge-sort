@@ -14,23 +14,32 @@ add_executable(client
     client/client.cpp
     common/Protocol.cpp
     common/SocketUtils.cpp
- "benchmarks/MergeSortBenchmark.cpp")
+)
 
 add_executable(server
     server/server.cpp
     common/Protocol.cpp
     common/SocketUtils.cpp
     algorithms/MergeSort.cpp
- "benchmarks/MergeSortBenchmark.cpp")
+)
 
 add_executable(merge_sort_tests
     tests/MergeSortTests.cpp
     algorithms/MergeSort.cpp
- "benchmarks/MergeSortBenchmark.cpp")
+)
 
 add_executable(merge_sort_benchmark
     benchmarks/MergeSortBenchmark.cpp
     algorithms/MergeSort.cpp
+)
+
+add_executable(sort_protocol_tests
+    tests/SortProtocolTests.cpp
+    common/Protocol.cpp
+)
+
+target_include_directories(sort_protocol_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/common
 )
 
 target_include_directories(merge_sort_benchmark PRIVATE

@@ -11,8 +11,8 @@
 #include <thread>
 #include <vector>
 
-#include "../common/Protocol.h"
-#include "../common/SocketUtils.h"
+#include "Protocol.h"
+#include "SocketUtils.h"
 #include "MergeSort.h"
 
 
@@ -69,45 +69,16 @@ std::string process_sort_request(
     ThreadPool& pool
 )
 {
-    std::istringstream input(request);
+    std::vector<int> values;
+    std::string error;
 
-    std::string command;
-    std::size_t count = 0;
-
-    if (!(input >> command >> count) ||
-        command != "SORT" ||
-        count > protocol::MAX_SORT_VALUES)
+    if (!protocol::parse_sort_request(request, values, error))
     {
-        return "ERROR expected: SORT <count> <values...>";
-    }
-
-    std::vector<int> values(count);
-
-    for (int& value : values)
-    {
-        if (!(input >> value))
-        {
-            return "ERROR missing or invalid number";
-        }
-    }
-
-    std::string extra;
-    if (input >> extra)
-    {
-        return "ERROR too many values";
+        return "ERROR " + error;
     }
 
     parallel_merge_sort(values, pool);
-
-    std::ostringstream response;
-    response << "OK";
-
-    for (const int value : values)
-    {
-        response << ' ' << value;
-    }
-
-    return response.str();
+    return protocol::make_sort_response(values);
 }
 
 bool start_sort_request(
