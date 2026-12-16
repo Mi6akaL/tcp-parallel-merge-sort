@@ -1,11 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <cstddef>
-
 
 namespace protocol
 {
@@ -20,7 +19,6 @@ namespace protocol
     );
 
     std::string make_sort_response(const std::vector<int>& values);
-
 
     enum class ParseStatus
     {

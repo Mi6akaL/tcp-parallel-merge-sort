@@ -31,6 +31,8 @@ public:
 
 bool set_non_blocking(SOCKET socket);
 
+bool set_socket_timeouts(SOCKET socket, unsigned int timeout_ms);
+
 std::string last_socket_error();
 
 void close_socket(SOCKET socket) noexcept;

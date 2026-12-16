@@ -82,22 +82,22 @@ namespace
         {
             if (left[left_index] <= right[right_index])
             {
-                merged.push_back(std::move(left[left_index++]));
+                merged.push_back(left[left_index++]);
             }
             else
             {
-                merged.push_back(std::move(right[right_index++]));
+                merged.push_back(right[right_index++]);
             }
         }
 
         while (left_index < left.size())
         {
-            merged.push_back(std::move(left[left_index++]));
+            merged.push_back(left[left_index++]);
         }
 
         while (right_index < right.size())
         {
-            merged.push_back(std::move(right[right_index++]));
+            merged.push_back(right[right_index++]);
         }
 
         return merged;

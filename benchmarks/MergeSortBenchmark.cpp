@@ -1,6 +1,5 @@
 #include "MergeSort.h"
 
-#include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <iostream>
@@ -14,7 +13,7 @@ namespace
     constexpr std::size_t TRIAL_COUNT = 5;
 
     template <typename SortFunction>
-    double median_milliseconds(
+    double average_milliseconds(
         const std::vector<int>& input,
         const std::vector<int>& expected,
         SortFunction sort_function
@@ -42,8 +41,13 @@ namespace
             times.push_back(elapsed.count());
         }
 
-        std::sort(times.begin(), times.end());
-        return times[times.size() / 2];
+        double total = 0.0;
+        for (const double time : times)
+        {
+            total += time;
+        }
+
+        return total / static_cast<double>(times.size());
     }
 }
 
@@ -56,7 +60,7 @@ int main()
         1000000
     };
 
-    const std::vector<std::size_t> worker_counts{ 1, 2, 4 };
+    const std::vector<std::size_t> worker_counts{ 1, 2, 4, 8 };
 
     std::mt19937 random_engine(42);
     std::uniform_int_distribution<int> number_distribution(
@@ -78,7 +82,7 @@ int main()
             std::vector<int> expected = input;
             std::sort(expected.begin(), expected.end());
 
-            const double sequential_ms = median_milliseconds(
+            const double sequential_ms = average_milliseconds(
                 input,
                 expected,
                 [](std::vector<int>& values)
@@ -96,7 +100,7 @@ int main()
             {
                 ThreadPool pool(worker_count);
 
-                const double parallel_ms = median_milliseconds(
+                const double parallel_ms = average_milliseconds(
                     input,
                     expected,
                     [&pool](std::vector<int>& values)

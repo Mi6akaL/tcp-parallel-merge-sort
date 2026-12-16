@@ -6,7 +6,6 @@
 #include <future>
 #include <iostream>
 #include <map>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -17,6 +16,7 @@
 
 
 constexpr unsigned short SERVER_PORT = 54000;
+constexpr std::size_t MAX_SERVER_WORKERS = 8;
 
 constexpr std::size_t MAX_QUEUED_OUTPUT =
 4 * 1024 * 1024;
@@ -103,7 +103,8 @@ bool start_sort_request(
         return false;
     }
 
-    std::cout << "Received message: " << request << '\n';
+    std::cout << "Received sort request ("
+        << request.size() << " payload bytes).\n";
 
     connection.pending_response = request_pool.submit(
         [request = std::move(request), &sort_pool]()
@@ -127,11 +128,19 @@ int main()
 
     const unsigned int hardware_threads =
         std::thread::hardware_concurrency();
+    const std::size_t available_threads = std::min<std::size_t>(
+        std::max(1u, hardware_threads),
+        MAX_SERVER_WORKERS
+    );
+    const std::size_t request_worker_count =
+        available_threads >= 4 ? 2 : 1;
     const std::size_t sort_worker_count =
-        hardware_threads > 2 ? hardware_threads - 2 : 1;
+        available_threads > request_worker_count
+            ? available_threads - request_worker_count
+            : 1;
 
     ThreadPool sort_pool(sort_worker_count);
-    ThreadPool request_pool(2);
+    ThreadPool request_pool(request_worker_count);
 
     SOCKET listener = socket(
         AF_INET,

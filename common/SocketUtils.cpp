@@ -25,6 +25,28 @@ bool set_non_blocking(SOCKET socket)
     return ioctlsocket(socket, FIONBIO, &mode) == 0;
 }
 
+bool set_socket_timeouts(SOCKET socket, unsigned int timeout_ms)
+{
+    const DWORD timeout = static_cast<DWORD>(timeout_ms);
+    const char* timeout_value = reinterpret_cast<const char*>(&timeout);
+    const int timeout_size = static_cast<int>(sizeof(timeout));
+
+    return setsockopt(
+        socket,
+        SOL_SOCKET,
+        SO_RCVTIMEO,
+        timeout_value,
+        timeout_size
+    ) == 0 &&
+        setsockopt(
+            socket,
+            SOL_SOCKET,
+            SO_SNDTIMEO,
+            timeout_value,
+            timeout_size
+        ) == 0;
+}
+
 std::string last_socket_error()
 {
     return "Winsock error " + std::to_string(WSAGetLastError());

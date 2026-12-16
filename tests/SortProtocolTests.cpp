@@ -44,6 +44,81 @@ namespace
 
         std::cout << "[OK] " << name << '\n';
     }
+
+    void test_frame_parsing()
+    {
+        const std::string expected_payload = "SORT 3 8 2 5";
+        const std::vector<char> frame =
+            protocol::make_frame(expected_payload);
+
+        std::vector<char> fragmented(frame.begin(), frame.begin() + 2);
+        std::string payload;
+
+        if (protocol::try_extract_frame(fragmented, payload) !=
+            protocol::ParseStatus::Incomplete)
+        {
+            throw std::runtime_error("partial header was not incomplete");
+        }
+
+        fragmented.insert(
+            fragmented.end(),
+            frame.begin() + 2,
+            frame.begin() + 5
+        );
+
+        if (protocol::try_extract_frame(fragmented, payload) !=
+            protocol::ParseStatus::Incomplete)
+        {
+            throw std::runtime_error("partial payload was not incomplete");
+        }
+
+        fragmented.insert(
+            fragmented.end(),
+            frame.begin() + 5,
+            frame.end()
+        );
+
+        if (protocol::try_extract_frame(fragmented, payload) !=
+                protocol::ParseStatus::Complete ||
+            payload != expected_payload ||
+            !fragmented.empty())
+        {
+            throw std::runtime_error("fragmented frame was not reconstructed");
+        }
+
+        std::cout << "[OK] fragmented frame\n";
+
+        const std::vector<char> first_frame = protocol::make_frame("first");
+        const std::vector<char> second_frame = protocol::make_frame("second");
+        std::vector<char> consecutive_frames = first_frame;
+        consecutive_frames.insert(
+            consecutive_frames.end(),
+            second_frame.begin(),
+            second_frame.end()
+        );
+
+        if (protocol::try_extract_frame(consecutive_frames, payload) !=
+                protocol::ParseStatus::Complete ||
+            payload != "first" ||
+            protocol::try_extract_frame(consecutive_frames, payload) !=
+                protocol::ParseStatus::Complete ||
+            payload != "second" ||
+            !consecutive_frames.empty())
+        {
+            throw std::runtime_error("consecutive frames were not separated");
+        }
+
+        std::cout << "[OK] consecutive frames\n";
+
+        std::vector<char> oversized_header{ 0x00, 0x10, 0x00, 0x01 };
+        if (protocol::try_extract_frame(oversized_header, payload) !=
+            protocol::ParseStatus::Invalid)
+        {
+            throw std::runtime_error("oversized frame was not rejected");
+        }
+
+        std::cout << "[OK] oversized frame\n";
+    }
 }
 
 int main()
@@ -68,6 +143,7 @@ int main()
         }
 
         std::cout << "[OK] response formatting\n";
+        test_frame_parsing();
     }
     catch (const std::exception& error)
     {

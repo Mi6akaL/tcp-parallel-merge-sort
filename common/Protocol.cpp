@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <stdexcept>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 namespace protocol
@@ -63,8 +63,6 @@ namespace protocol
 
         return response.str();
     }
-
-
 
     std::vector<char> make_frame(std::string_view payload)
     {

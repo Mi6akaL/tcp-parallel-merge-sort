@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <climits>
+#include <chrono>
 #include <iostream>
-#include <string>
-#include <vector>
 #include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
 
 #include "Protocol.h"
 #include "SocketUtils.h"
@@ -125,6 +127,88 @@ bool receive_frame(
     }
 }
 
+bool exchange_with_retry(
+    const std::vector<char>& frame,
+    std::size_t value_count,
+    std::string& response
+)
+{
+    constexpr int MAX_ATTEMPTS = 3;
+    constexpr auto RETRY_DELAY = std::chrono::milliseconds(500);
+
+    for (int attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt)
+    {
+        SOCKET client_socket = socket(
+            AF_INET,
+            SOCK_STREAM,
+            IPPROTO_TCP
+        );
+
+        if (client_socket == INVALID_SOCKET)
+        {
+            std::cerr << "Socket creation failed: "
+                << last_socket_error() << '\n';
+        }
+        else if (!set_socket_timeouts(client_socket, 10000))
+        {
+            std::cerr << "Could not set socket timeouts: "
+                << last_socket_error() << '\n';
+            close_socket(client_socket);
+            return false;
+        }
+        else
+        {
+            sockaddr_in server_address{};
+            server_address.sin_family = AF_INET;
+            server_address.sin_port = htons(SERVER_PORT);
+            server_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+            std::cout << "Connecting to server (attempt "
+                << attempt << '/' << MAX_ATTEMPTS << ")...\n";
+
+            if (connect(
+                client_socket,
+                reinterpret_cast<sockaddr*>(&server_address),
+                sizeof(server_address)
+            ) == SOCKET_ERROR)
+            {
+                std::cerr << "Connection failed: "
+                    << last_socket_error() << '\n';
+                close_socket(client_socket);
+            }
+            else
+            {
+                std::cout << "Connected to server!\n";
+
+                if (send_all(client_socket, frame.data(), frame.size()))
+                {
+                    std::cout << "Sent sort request with "
+                        << value_count << " value(s).\n";
+
+                    if (receive_frame(client_socket, response))
+                    {
+                        close_socket(client_socket);
+                        return true;
+                    }
+                }
+
+                close_socket(client_socket);
+            }
+        }
+
+        if (attempt < MAX_ATTEMPTS)
+        {
+            std::cerr << "Retrying in " << RETRY_DELAY.count()
+                << " ms...\n";
+            std::this_thread::sleep_for(RETRY_DELAY);
+        }
+    }
+
+    std::cerr << "Could not complete the request after "
+        << MAX_ATTEMPTS << " attempts.\n";
+    return false;
+}
+
 int main()
 {
 
@@ -161,43 +245,6 @@ int main()
         return 1;
     }
 
-    SOCKET client_socket = socket(
-        AF_INET,
-        SOCK_STREAM,
-        IPPROTO_TCP
-    );
-
-    if (client_socket == INVALID_SOCKET)
-    {
-        std::cerr << "Socket creation failed: "
-            << last_socket_error() << '\n';
-
-        return 1;
-    }
-
-    sockaddr_in server_address{};
-
-    server_address.sin_family = AF_INET;
-    server_address.sin_port = htons(SERVER_PORT);
-    server_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-
-    std::cout << "Connecting to server...\n";
-
-    if (connect(
-        client_socket,
-        reinterpret_cast<sockaddr*>(&server_address),
-        sizeof(server_address)
-    ) == SOCKET_ERROR)
-    {
-        std::cerr << "Connection failed: "
-            << last_socket_error() << '\n';
-
-        close_socket(client_socket);
-        return 1;
-    }
-
-    std::cout << "Connected to server!\n";
-
     std::ostringstream request_stream;
     request_stream << "SORT " << values.size();
 
@@ -211,27 +258,20 @@ int main()
     const std::vector<char> frame =
         protocol::make_frame(message);
 
-    if (!send_all(
-        client_socket,
-        frame.data(),
-        frame.size()
-    ))
+    std::string response;
+
+    if (!exchange_with_retry(frame, values.size(), response))
     {
-        close_socket(client_socket);
         return 1;
     }
 
-    std::cout << "Sent: " << message << '\n';
+    std::cout << "Server response: " << response << '\n';
 
-    std::string response;
-
-    if (receive_frame(client_socket, response))
+    if (response != "OK" && response.rfind("OK ", 0) != 0)
     {
-        std::cout << "Server response: "
-            << response << '\n';
+        std::cerr << "The server did not return a successful sort result.\n";
+        return 1;
     }
-
-    close_socket(client_socket);
 
     return 0;
 }

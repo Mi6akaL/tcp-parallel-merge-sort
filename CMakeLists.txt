@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 project(NetworkProgrammingProject LANGUAGES CXX)
 
+include(CTest)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -68,3 +70,8 @@ foreach(target client server)
         target_link_libraries(${target} PRIVATE ws2_32)
     endif()
 endforeach()
+
+if(BUILD_TESTING)
+    add_test(NAME merge_sort_tests COMMAND merge_sort_tests)
+    add_test(NAME sort_protocol_tests COMMAND sort_protocol_tests)
+endif()
