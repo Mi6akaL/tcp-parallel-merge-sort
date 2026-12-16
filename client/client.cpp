@@ -12,7 +12,7 @@
 #include "Protocol.h"
 #include "SocketUtils.h"
 
-constexpr unsigned short SERVER_PORT = 54000;
+constexpr unsigned short SERVER_PORT = 55000;
 
 bool send_all(
     SOCKET socket,

@@ -15,7 +15,7 @@
 #include "MergeSort.h"
 
 
-constexpr unsigned short SERVER_PORT = 54000;
+constexpr unsigned short SERVER_PORT = 55000;
 constexpr std::size_t MAX_SERVER_WORKERS = 8;
 
 constexpr std::size_t MAX_QUEUED_OUTPUT =
