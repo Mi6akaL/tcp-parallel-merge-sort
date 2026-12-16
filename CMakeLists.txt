@@ -40,7 +40,17 @@ add_executable(sort_protocol_tests
     common/Protocol.cpp
 )
 
+add_executable(server_integration_tests
+    tests/ServerIntegrationTests.cpp
+    common/Protocol.cpp
+    common/SocketUtils.cpp
+)
+
 target_include_directories(sort_protocol_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/common
+)
+
+target_include_directories(server_integration_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/common
 )
 
@@ -71,7 +81,21 @@ foreach(target client server)
     endif()
 endforeach()
 
+if(WIN32)
+    target_compile_definitions(server_integration_tests PRIVATE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+    )
+
+    target_link_libraries(server_integration_tests PRIVATE ws2_32)
+endif()
+
 if(BUILD_TESTING)
     add_test(NAME merge_sort_tests COMMAND merge_sort_tests)
     add_test(NAME sort_protocol_tests COMMAND sort_protocol_tests)
+    add_test(
+        NAME server_integration_tests
+        COMMAND server_integration_tests $<TARGET_FILE:server>
+    )
+    set_tests_properties(server_integration_tests PROPERTIES TIMEOUT 40)
 endif()

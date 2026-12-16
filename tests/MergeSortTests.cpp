@@ -1,7 +1,9 @@
 #include "MergeSort.h"
 
-
+#include <algorithm>
 #include <iostream>
+#include <limits>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -57,9 +59,54 @@ int main()
         check("duplicate values", { 4, 2, 4, 1, 2 }, { 1, 2, 2, 4, 4 }, pool);
         check("negative values", { -5, 3, -1, 0 }, { -5, -1, 0, 3 }, pool);
         check(
+            "integer boundary values",
+            {
+                std::numeric_limits<int>::max(),
+                0,
+                std::numeric_limits<int>::min(),
+                -1,
+                std::numeric_limits<int>::max(),
+                std::numeric_limits<int>::min()
+            },
+            {
+                std::numeric_limits<int>::min(),
+                std::numeric_limits<int>::min(),
+                -1,
+                0,
+                std::numeric_limits<int>::max(),
+                std::numeric_limits<int>::max()
+            },
+            pool
+        );
+        check(
             "uneven chunks",
             { 12, 4, 9, 1, 8, 2, 11 },
             { 1, 2, 4, 8, 9, 11, 12 },
+            pool
+        );
+
+        std::mt19937 random_engine(0x5EED);
+        std::uniform_int_distribution<int> value_distribution(
+            std::numeric_limits<int>::min(),
+            std::numeric_limits<int>::max()
+        );
+        std::vector<int> random_values(100000);
+
+        for (int& value : random_values)
+        {
+            value = value_distribution(random_engine);
+        }
+
+        std::vector<int> expected_random_values = random_values;
+        std::sort(
+            expected_random_values.begin(),
+            expected_random_values.end()
+        );
+
+        check(
+            "large deterministic random input",
+            random_values,
+            expected_random_values,
             pool
         );
     }
